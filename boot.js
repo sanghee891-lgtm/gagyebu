@@ -86,4 +86,5 @@ async function go(kind){
 $('lgForm').onsubmit=e=>{e.preventDefault();go('in')};
 $('lgUp').onclick=()=>go('up');
 if(auth&&auth.rt)startApp();else $('login').hidden=false;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
