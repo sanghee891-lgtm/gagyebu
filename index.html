@@ -155,6 +155,8 @@ textarea{min-height:90px;font-size:13px}
 .pr .t i{display:block;height:100%;width:0;background:var(--teal)}
 .pr .t i.cl{background:var(--claret)}
 .pr.ph{font-size:13px;color:var(--mute);padding-bottom:0}.pr.ph span:not(:first-child){text-align:right}
+.inadd{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;margin-top:6px}.inadd .btn{min-height:46px;padding:0 14px}
+.inr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}.inr span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.inr .x{width:40px;min-height:40px;background:transparent;color:var(--mute);font-size:20px}
 .hab{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;margin:8px 0}
 .hab input[type=checkbox]{width:28px;height:28px;min-height:0;padding:0;accent-color:var(--teal);justify-self:center;cursor:pointer}
 .hab .st{grid-column:2/3;font-size:13px;color:var(--teal);margin-top:-4px;font-weight:700}
@@ -272,6 +274,9 @@ textarea{min-height:90px;font-size:13px}
       <div class="bar"><i id="pBar" style="width:0"></i></div>
       <label for="pIncome">한 달 들어오는 돈 (남편 월급 등, 선택)</label>
       <input id="pIncome" inputmode="numeric" placeholder="0">
+      <label style="margin-top:12px">그 밖에 들어온 돈 (보험금, 용돈 등)</label>
+      <div id="inList"></div>
+      <div class="inadd"><input id="inName" maxlength="30" placeholder="예: 실비 보험금" aria-label="들어온 돈 내용"><input id="inAmt" inputmode="numeric" placeholder="금액" aria-label="들어온 돈 금액"><button class="btn" type="button" id="inAdd">추가</button></div>
       <div class="sub" id="pSave" style="margin-top:6px"></div>
     </div>
     <div class="card">
@@ -726,12 +731,12 @@ const nf=v=>Number(v)?Number(v).toLocaleString('ko-KR'):'';
 function getPlan(m){
   if(plans[m])return{p:plans[m],src:'saved'};
   const prev=Object.keys(plans).filter(k=>k<m).sort().pop();
-  if(prev){const q=plans[prev];return{p:{...q,month:m,rows:{...q.rows},goal:'',saved:0},src:prev}}
+  if(prev){const q=plans[prev];return{p:{...q,month:m,rows:{...q.rows},goal:'',saved:0,ins:[]},src:prev}}
   const f=monthFoodBudget(m),r=v=>Math.round(v/10000)*10000,rows={};
   CATS.forEach(c=>rows[c]=0);
   rows['식재료']=r(f*.7);rows['외식·배달']=r(f*.25);rows['간식·카페']=r(f*.05);rows['생필품']=settings.monthLiving||0;
   rows['고정비']=(settings.fixed||[]).filter(x=>fxOn(x,m)).reduce((t,x)=>t+(x.amt||0),0);
-  return{p:{month:m,rows,income:0,save:settings.monthSave||0,saved:0,goal:''},src:'def'};
+  return{p:{month:m,rows,income:0,ins:[],save:settings.monthSave||0,saved:0,goal:''},src:'def'};
 }
 const keyFor=m=>m+JSON.stringify(getPlan(m).p)+JSON.stringify(yearGoal(m.slice(0,4)));
 async function savePlan(m,p,quiet){
@@ -774,7 +779,8 @@ function renderPlanInfo(){
   $('pLeft').textContent=left>=0?won(left):won(-left)+' 초과';$('pLeft').classList.toggle('over',left<0);
   $('pSub').textContent=`계획 ${won(tp)} 중 ${won(ta)} 사용`;
   $('pBar').style.width=(tp?Math.min(100,ta/tp*100):0)+'%';$('pBar').classList.toggle('over',left<0);
-  const inc=Number(p.income)||0;
+  const ins=Array.isArray(p.ins)?p.ins:[],insT=ins.reduce((t,x)=>t+(Number(x.a)||0),0),inc=(Number(p.income)||0)+insT;
+  $('inList').innerHTML=ins.map((x,i)=>`<div class="inr"><span>${esc(x.n)}</span><span class="num">${won(Number(x.a)||0)}</span><button type="button" class="x" data-ix="${i}" aria-label="${esc(x.n)} 지우기">×</button></div>`).join('')+(ins.length?`<div class="sub" style="margin-top:4px">이 달 따로 들어온 돈 합계 ${won(insT)}</div>`:'');
   $('pSave').textContent=inc?(inc-tp-sv>=0?`들어오는 돈 ${won(inc)} − 지출 계획 ${won(tp)} − 저축 ${won(sv)} = 여유 ${won(inc-tp-sv)}`:`지출 계획과 저축이 들어오는 돈보다 ${won(tp+sv-inc)} 많아요. 계획을 줄여 보세요`):'들어오는 돈을 적으면 계획대로 썼을 때 남는 돈을 계산해 드려요';
   const food=FOOD.reduce((t,c)=>t+(Number(p.rows&&p.rows[c])||0),0),wk=Math.round(food*7/new Date(y,mo,0).getDate()/1000)*1000;
   $('pSync').textContent=`이번 주 식비 예산을 이 계획에 맞추기 (주 ${won(wk)})`;$('pSync').dataset.wk=wk;
@@ -803,14 +809,27 @@ function renderHab(force){
 $('planForm').addEventListener('input',e=>{if(e.target.inputMode==='numeric'){const v=pn(e.target.value);e.target.value=v?v.toLocaleString('ko-KR'):''}});
 $('planForm').addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='inName'||t.id==='inAmt')return;
   if(t.id==='yText'||t.id==='yAmt'){const y=planMonth.slice(0,4);withGoals(g=>{g.years[y]={text:$('yText').value.trim().slice(0,300),amount:pn($('yAmt').value)}})}
   else{
     const{p}=getPlan(planMonth),rows={...p.rows};
     $('pRows').querySelectorAll('[data-pi]').forEach(i=>rows[CATS[i.dataset.pi]]=pn(i.value));
-    savePlan(planMonth,{month:planMonth,rows,income:pn($('pIncome').value),save:pn($('pSaveIn').value),saved:pn($('pSaved').value),goal:$('gText').value.trim().slice(0,300)});
+    savePlan(planMonth,{month:planMonth,rows,ins:Array.isArray(p.ins)?p.ins:[],income:pn($('pIncome').value),save:pn($('pSaveIn').value),saved:pn($('pSaved').value),goal:$('gText').value.trim().slice(0,300)});
   }
   planKey=keyFor(planMonth);render();
 });
+$('inAdd').onclick=()=>{
+  const a=pn($('inAmt').value),n=$('inName').value.trim().slice(0,30)||'들어온 돈';
+  if(!a){toast('금액을 적어 주세요');return}
+  const{p}=getPlan(planMonth);
+  savePlan(planMonth,{...p,month:planMonth,ins:[...(Array.isArray(p.ins)?p.ins:[]),{n,a}]});
+  $('inName').value='';$('inAmt').value='';planKey=keyFor(planMonth);render();toast(`${n} ${won(a)} 적었어요`);
+};
+$('inList').onclick=e=>{
+  const b=e.target.closest('[data-ix]');if(!b)return;
+  const{p}=getPlan(planMonth),l=[...(Array.isArray(p.ins)?p.ins:[])],[x]=l.splice(Number(b.dataset.ix),1);
+  if(!x)return;savePlan(planMonth,{...p,month:planMonth,ins:l});planKey=keyFor(planMonth);render();toast(`${x.n} 지웠어요`);
+};
 $('planForm').onsubmit=e=>{e.preventDefault();document.activeElement.blur()};
 $('pSync').onclick=()=>{settings={...settings,weekFood:Number($('pSync').dataset.wk)||settings.weekFood,fxv:FXV};putSettings();toast('주간 식비 예산을 계획에 맞췄어요')};
 const shiftP=n=>{const[y,m]=planMonth.split('-').map(Number);planMonth=ds(new Date(y,m-1+n,1)).slice(0,7);renderPlanForm(true);renderPlanInfo()};
