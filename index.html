@@ -67,7 +67,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid v
 .list li{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
 .list li:last-child{border-bottom:0}
 .list .c{flex:none;font-size:12px;padding:3px 8px;border-radius:999px;background:var(--track);white-space:nowrap}
-.list .m{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .m{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:keep-all;line-height:1.35}
 .list .d{font-size:12px;color:var(--mute);display:block}
 .list .a{font-weight:700;white-space:nowrap}
 .list .cash{color:var(--mute);font-size:11px;display:block;text-align:right;font-weight:400}
